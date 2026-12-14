@@ -1,0 +1,92 @@
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ==============================
+# Virtual environments
+# ==============================
+.env
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# ==============================
+# Environment variables / secrets
+# ==============================
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ==============================
+# Jupyter Notebook
+# ==============================
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+
+# ==============================
+# Datasets - M5 Walmart
+# ==============================
+data/
+*.csv
+*.zip
+*.parquet
+
+# ==============================
+# Model outputs and generated files
+# ==============================
+models/
+outputs/
+artifacts/
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+
+# ==============================
+# Python testing and cache
+# ==============================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# ==============================
+# Build and packaging
+# ==============================
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# ==============================
+# Operating system
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# IDE settings
+# ==============================
+.vscode/
+.idea/
+.cursor/
+.cursorignore
+.cursorindexingignore
+
+# ==============================
+# Logs
+# ==============================
+*.log
