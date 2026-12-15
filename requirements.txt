@@ -1,0 +1,10 @@
+# Validated with Python 3.14.3; versions match the project environment.
+numpy==2.5.3
+pandas==3.0.6
+matplotlib==3.11.2
+seaborn==0.13.2
+lightgbm==4.7.0
+xgboost==3.4.1
+jupyterlab==4.6.4
+ipykernel==7.4.0
+nbconvert==7.17.1
