@@ -58,23 +58,23 @@ Screenshots have not been added yet. These placeholders mark the planned preview
 
 ### Main Streamlit dashboard
 
-![Main Streamlit Dashboard](image.png)
+![Main Streamlit Dashboard](screenshots/image.png)
 
 ### 28-day demand forecast
 
-![28-day demand forecast](image-1.png)
+![28-day demand forecast](screenshots/image-1.png)
 
 ### Historical sales analysis
 
-![Historical sales analysis](image-2.png)
+![Historical sales analysis](screenshots/image-2.png)
 
 ### Anomaly detection
 
-![Anomaly detection](image-3.png)
+![Anomaly detection](screenshots/image-3.png)
 
 ### Forecast evaluation
 
-![Forecast evaluation](image-4.png)
+![Forecast evaluation](screenshots/image-4.png)
 
 ## Tech Stack
 
