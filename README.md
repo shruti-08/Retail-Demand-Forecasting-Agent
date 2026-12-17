@@ -7,6 +7,7 @@ A local, data-grounded retail demand forecasting application built around the M5
 - [Project Overview](#project-overview)
 - [Key Features](#key-features)
 - [System Architecture](#system-architecture)
+- [Application Preview](#application-preview)
 - [Tech Stack](#tech-stack)
 - [Dataset](#dataset)
 - [Forecasting Methodology and Validation](#forecasting-methodology-and-validation)
@@ -51,6 +52,30 @@ flowchart LR
 
 The model selects tools and produces conversational text. The Python functions own the calculations, and the UI reads their structured outputs for charts and metrics. The agent uses Ollama’s local HTTP API and defaults to `http://127.0.0.1:11434`; set `OLLAMA_HOST` to use another local endpoint.
 
+## Application Preview
+
+Screenshots have not been added yet. These placeholders mark the planned preview images; replace each with an actual application screenshot when available.
+
+### Main Streamlit dashboard
+
+_Screenshot placeholder — Main Streamlit dashboard._
+
+### 28-day demand forecast
+
+_Screenshot placeholder — 28-day demand forecast._
+
+### Historical sales analysis
+
+_Screenshot placeholder — Historical sales analysis._
+
+### Anomaly detection
+
+_Screenshot placeholder — Anomaly detection._
+
+### Forecast evaluation
+
+_Screenshot placeholder — Forecast evaluation._
+
 ## Tech Stack
 
 | Area | Technology |
@@ -88,7 +113,7 @@ Rolling values are shifted by one day so a prediction only uses earlier sales. F
 
 ### Rolling-origin results
 
-LightGBM and XGBoost were compared with Naive, 7-day Seasonal Naive, and 7-day Moving Average forecasts using five expanding-window folds. Each fold forecasts 28 non-overlapping days. Forecast origins range from `d_1633` to `d_1913`, spanning approximately nine months (roughly ten months); the folds score 140 validation days in total. This samples several historical periods, not the full five-year history.
+LightGBM and XGBoost were compared with Naive, 7-day Seasonal Naive, and 7-day Moving Average forecasts using five expanding-window folds. Each fold forecasts 28 non-overlapping days. Forecast origins range from `d_1633` to `d_1913`, covering approximately nine months, with five folds evaluating 140 validation days in total. This samples several historical periods, not the full five-year history.
 
 | Method | Mean fold WAPE | Pooled WAPE | Mean fold MAE | Mean fold RMSE |
 |---|---:|---:|---:|---:|
@@ -126,10 +151,8 @@ Run application and training commands from the repository root.
 
 ### 1. Clone the repository
 
-Replace `<repository-url>` with the clone URL for this repository:
-
 ```bash
-git clone <repository-url>
+git clone https://github.com/shruti-08/Retail-Demand-Forecasting-Agent.git
 cd Retail-Demand-Forecasting-Agent
 ```
 
