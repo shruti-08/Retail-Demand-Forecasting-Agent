@@ -58,23 +58,23 @@ Screenshots have not been added yet. These placeholders mark the planned preview
 
 ### Main Streamlit dashboard
 
-_Screenshot placeholder — Main Streamlit dashboard._
+![Main Streamlit Dashboard](image.png)
 
 ### 28-day demand forecast
 
-_Screenshot placeholder — 28-day demand forecast._
+![28-day demand forecast](image-1.png)
 
 ### Historical sales analysis
 
-_Screenshot placeholder — Historical sales analysis._
+![Historical sales analysis](image-2.png)
 
 ### Anomaly detection
 
-_Screenshot placeholder — Anomaly detection._
+![Anomaly detection](image-3.png)
 
 ### Forecast evaluation
 
-_Screenshot placeholder — Forecast evaluation._
+![Forecast evaluation](image-4.png)
 
 ## Tech Stack
 
