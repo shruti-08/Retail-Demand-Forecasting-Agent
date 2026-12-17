@@ -1,11 +1,13 @@
 # Validated with Python 3.14.3; versions match the project environment.
 numpy==2.5.3
 pandas==3.0.6
+altair==6.4.0
 matplotlib==3.11.2
 seaborn==0.13.2
 lightgbm==4.7.0
 joblib==1.6.0
 xgboost==3.4.1
+streamlit==1.68.0
 jupyterlab==4.6.4
 ipykernel==7.4.0
 nbconvert==7.17.1

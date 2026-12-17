@@ -521,6 +521,178 @@ class AgentOrchestrationTests(unittest.TestCase):
         history.assert_called_once_with(store_id="CA_1", category="FOODS")
         analysis.assert_called_once_with(store_id="CA_1", category="FOODS")
 
+    def test_structured_result_preserves_tool_name_arguments_and_result(self) -> None:
+        arguments = {"store_id": "CA_1", "category": "FOODS"}
+        result = {"total_sales": 123.5, "daily_records": [{"date": "2020-01-01", "sales": 123.5}]}
+        function = Mock(return_value=result)
+        with (
+            patch.dict(agent.TOOL_FUNCTIONS, {"get_forecast": function}),
+            patch.object(
+                agent, "ollama_chat",
+                side_effect=[
+                    tool_response(("get_forecast", arguments)),
+                    final_response("Forecast summary."),
+                ],
+            ),
+        ):
+            outcome = agent.run_agent_with_results("Forecast sales.")
+
+        self.assertEqual(outcome["answer"], "Forecast summary.")
+        self.assertEqual(
+            outcome["tool_results"],
+            [{
+                "tool_name": "get_forecast",
+                "arguments": arguments,
+                "result": result,
+                "success": True,
+            }],
+        )
+        self.assertIsInstance(outcome["tool_results"][0]["result"], dict)
+
+    def test_structured_results_preserve_multiple_tool_call_associations(self) -> None:
+        history_args = {"store_id": "CA_1", "category": "FOODS"}
+        analysis_args = {"store_id": "TX_2", "category": "HOUSEHOLD"}
+        history_result = {"total_sales": 21.0}
+        analysis_result = {"sales_trend": {"classification": "stable"}}
+        history = Mock(return_value=history_result)
+        analysis = Mock(return_value=analysis_result)
+        with (
+            patch.dict(agent.TOOL_FUNCTIONS, {
+                "get_sales_history": history,
+                "analyze_sales": analysis,
+            }),
+            patch.object(
+                agent, "ollama_chat",
+                side_effect=[
+                    tool_response(
+                        ("get_sales_history", history_args),
+                        ("analyze_sales", analysis_args),
+                    ),
+                    final_response("Combined summary."),
+                ],
+            ),
+        ):
+            outcome = agent.run_agent_with_results("Compare sales and trend.")
+
+        self.assertEqual(outcome["answer"], "Combined summary.")
+        self.assertEqual(
+            outcome["tool_results"],
+            [
+                {"tool_name": "get_sales_history", "arguments": history_args,
+                 "result": history_result, "success": True},
+                {"tool_name": "analyze_sales", "arguments": analysis_args,
+                 "result": analysis_result, "success": True},
+            ],
+        )
+
+    def test_failed_tool_is_explicitly_marked_and_not_successful_data(self) -> None:
+        arguments = {"store_id": "CA_1", "category": "FOODS"}
+        function = Mock(side_effect=ValueError("source unavailable"))
+        with (
+            patch.dict(agent.TOOL_FUNCTIONS, {"get_forecast": function}),
+            patch.object(
+                agent, "ollama_chat",
+                side_effect=[
+                    tool_response(("get_forecast", arguments)),
+                    final_response("Unsupported forecast values."),
+                ],
+            ),
+        ):
+            outcome = agent.run_agent_with_results("Forecast sales.")
+
+        self.assertIn("source unavailable", outcome["answer"])
+        self.assertEqual(len(outcome["tool_results"]), 1)
+        record = outcome["tool_results"][0]
+        self.assertEqual(record["tool_name"], "get_forecast")
+        self.assertEqual(record["arguments"], arguments)
+        self.assertFalse(record["success"])
+        self.assertIn("error", record["result"])
+        self.assertNotIn("predicted_sales", record["result"])
+
+    def test_run_agent_remains_string_returning_wrapper(self) -> None:
+        with patch.object(agent, "run_agent_with_results", return_value={
+            "answer": "Plain text answer.", "tool_results": []
+        }) as structured:
+            answer = agent.run_agent("Any question")
+        self.assertEqual(answer, "Plain text answer.")
+        self.assertIsInstance(answer, str)
+        structured.assert_called_once_with(
+            "Any question", model=agent.MODEL, host=None,
+            max_tool_rounds=agent.MAX_TOOL_ROUNDS,
+        )
+
+    def test_empty_content_tool_call_still_executes_and_requests_final_answer(self) -> None:
+        arguments = {"store_id": "CA_1", "category": "FOODS"}
+        result = {"total_predicted_sales": 25.0}
+        function = Mock(return_value=result)
+        with (
+            patch.dict(agent.TOOL_FUNCTIONS, {"get_forecast": function}),
+            patch.object(
+                agent, "ollama_chat",
+                side_effect=[
+                    tool_response(("get_forecast", arguments)),
+                    final_response("Forecast total is 25 units."),
+                ],
+            ) as ollama,
+        ):
+            outcome = agent.run_agent_with_results("Forecast sales.")
+
+        self.assertEqual(outcome["answer"], "Forecast total is 25 units.")
+        self.assertEqual(ollama.call_count, 2)
+        function.assert_called_once_with(**arguments)
+        follow_up_messages = ollama.call_args_list[1].args[0]["messages"]
+        self.assertTrue(any(message.get("role") == "tool" for message in follow_up_messages))
+        self.assertEqual(outcome["tool_results"][0]["result"], result)
+        self.assertTrue(outcome["tool_results"][0]["success"])
+
+    def test_empty_ollama_response_without_tool_calls_is_reported_as_error(self) -> None:
+        with patch.object(
+            agent, "ollama_chat", return_value=final_response("")
+        ) as ollama:
+            outcome = agent.run_agent_with_results("Show sales history.")
+
+        self.assertIn("the answer was empty", outcome["answer"])
+        self.assertEqual(outcome["tool_results"], [])
+        ollama.assert_called_once()
+
+    def test_empty_final_content_uses_successful_history_result(self) -> None:
+        arguments = {"store_id": "NV_2", "category": "HOBBIES"}
+        history_result = {
+            "store_id": "NV_2",
+            "category": "HOBBIES",
+            "start_date": "2020-01-01",
+            "end_date": "2020-01-02",
+            "total_sales": 30.0,
+            "average_daily_sales": 15.0,
+            "highest_sales_date": "2020-01-02",
+            "highest_daily_sales": 20.0,
+            "lowest_sales_date": "2020-01-01",
+            "lowest_daily_sales": 10.0,
+            "daily_records": [
+                {"date": "2020-01-01", "sales": 10.0},
+                {"date": "2020-01-02", "sales": 20.0},
+            ],
+        }
+        function = Mock(return_value=history_result)
+        with (
+            patch.dict(agent.TOOL_FUNCTIONS, {"get_sales_history": function}),
+            patch.object(
+                agent, "ollama_chat",
+                side_effect=[
+                    tool_response(("get_sales_history", arguments)),
+                    final_response(""),
+                ],
+            ),
+        ):
+            outcome = agent.run_agent_with_results("Show historical sales.")
+
+        self.assertIn("Historical daily sales summary", outcome["answer"])
+        self.assertIn("2020-01-01 through 2020-01-02", outcome["answer"])
+        self.assertIn("Total sales: 30", outcome["answer"])
+        self.assertNotIn("answer was empty", outcome["answer"])
+        self.assertTrue(outcome["tool_results"][0]["success"])
+        self.assertEqual(outcome["tool_results"][0]["result"]["total_sales"], 30.0)
+
     def test_invalid_tool_arguments_are_returned_to_model_and_not_invented(self) -> None:
         with (
             patch.object(

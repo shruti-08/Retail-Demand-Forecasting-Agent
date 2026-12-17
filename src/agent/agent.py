@@ -125,26 +125,32 @@ def _tool_arguments(raw_arguments: Any) -> dict[str, Any]:
     return raw_arguments
 
 
-def _execute_tool(tool_call: Any) -> tuple[str, dict[str, Any], str | None]:
+def _execute_tool(
+    tool_call: Any,
+) -> tuple[str, dict[str, Any], dict[str, Any], str | None]:
     """Execute one requested analytics function and return its JSON result."""
     if not isinstance(tool_call, dict) or not isinstance(tool_call.get("function"), dict):
-        return "unknown_tool", {"error": "Malformed tool call from Ollama."}, "Malformed tool call"
+        return (
+            "unknown_tool", {}, {"error": "Malformed tool call from Ollama."},
+            "Malformed tool call",
+        )
 
     function_call = tool_call["function"]
     name = function_call.get("name")
     response_tool_name = name if isinstance(name, str) and name else "unknown_tool"
     if response_tool_name not in TOOL_FUNCTIONS:
         error = f"Ollama requested an unknown analytics tool: {response_tool_name!r}."
-        return response_tool_name, {"error": error}, error
+        return response_tool_name, {}, {"error": error}, error
 
     function = TOOL_FUNCTIONS[response_tool_name]
+    arguments: dict[str, Any] = {}
     try:
         arguments = _tool_arguments(function_call.get("arguments", {}))
         # bind() catches missing and unexpected arguments before calling Python.
         inspect.signature(function).bind(**arguments)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         error = f"Invalid arguments for {response_tool_name}: {exc}"
-        return response_tool_name, {"error": error}, error
+        return response_tool_name, arguments, {"error": error}, error
 
     try:
         result = function(**arguments)
@@ -159,11 +165,11 @@ def _execute_tool(tool_call: Any) -> tuple[str, dict[str, Any], str | None]:
         json.dumps(result, ensure_ascii=False, allow_nan=False)
         if "error" in result:
             message = str(result["error"])
-            return response_tool_name, result, f"{response_tool_name}: {message}"
-        return response_tool_name, result, None
+            return response_tool_name, arguments, result, f"{response_tool_name}: {message}"
+        return response_tool_name, arguments, result, None
     except Exception as exc:
         error = f"Analytics tool {response_tool_name} failed: {exc}"
-        return response_tool_name, {"error": error}, error
+        return response_tool_name, arguments, {"error": error}, error
 
 
 def _message_for_tool(name: str, result: dict[str, Any]) -> dict[str, str]:
@@ -454,28 +460,34 @@ def _format_anomaly_summary(result: dict[str, Any]) -> str | None:
     if anomaly_lines:
         return response + "\n- Anomalies:\n" + "\n".join(anomaly_lines)
     return response + "\n- No anomalies were detected; all observations are within the IQR bounds."
-def run_agent(
+def run_agent_with_results(
     question: str,
     *,
     model: str = MODEL,
     host: str | None = None,
     max_tool_rounds: int = MAX_TOOL_ROUNDS,
-) -> str:
-    """Ask Ollama a question and execute requested analytics tools locally.
+) -> dict[str, Any]:
+    """Run the agent and return its answer plus structured analytics results.
 
     Tool arguments are passed only when provided by Ollama. In particular,
     optional date arguments are omitted rather than sent as ``None``. Several
     tools may run in one round, and the model may request additional rounds up
     to ``max_tool_rounds``.
 
-    Returns a natural-language answer or a clear error message. When any
-    requested analytics call fails, the final model text is not trusted as a
-    substitute; a direct error summary is returned instead.
+    Each tool result record includes ``tool_name``, ``arguments``, ``result``,
+    and ``success``. Failed calls are retained for diagnostics, marked
+    unsuccessful, and excluded from successful chart data. Successful result
+    dictionaries remain structured Python values.
     """
+    tool_results: list[dict[str, Any]] = []
+
+    def outcome(answer: str) -> dict[str, Any]:
+        return {"answer": answer, "tool_results": tool_results}
+
     if not isinstance(question, str) or not question.strip():
-        return "Please provide a non-empty question."
+        return outcome("Please provide a non-empty question.")
     if not isinstance(max_tool_rounds, int) or max_tool_rounds < 1:
-        return "max_tool_rounds must be a positive integer."
+        return outcome("max_tool_rounds must be a positive integer.")
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -496,51 +508,51 @@ def run_agent(
         try:
             response = ollama_chat(payload, host=host)
         except OllamaRequestError as exc:
-            return f"I couldn't connect to or get a valid response from Ollama: {exc}"
+            return outcome(f"I couldn't connect to or get a valid response from Ollama: {exc}")
         except Exception as exc:
-            return f"Unexpected Ollama request error: {exc}"
+            return outcome(f"Unexpected Ollama request error: {exc}")
 
         if not isinstance(response, dict):
-            return "I couldn't process the response from Ollama: the response was not an object."
+            return outcome("I couldn't process the response from Ollama: the response was not an object.")
         message = response.get("message")
         if not isinstance(message, dict):
-            return "I couldn't process the response from Ollama: the response had no valid message."
+            return outcome("I couldn't process the response from Ollama: the response had no valid message.")
         tool_calls = message.get("tool_calls", [])
         if not isinstance(tool_calls, list):
-            return "I couldn't process the response from Ollama: tool_calls was not a list."
+            return outcome("I couldn't process the response from Ollama: tool_calls was not a list.")
 
         if not tool_calls:
             content = message.get("content")
-            if not isinstance(content, str) or not content.strip():
-                return "I couldn't process the response from Ollama: the answer was empty."
             if tool_errors:
-                return _failure_response(tool_errors)
+                return outcome(_failure_response(tool_errors))
             if len(successful_tool_results) == 1:
                 tool_name, tool_result = successful_tool_results[0]
                 if tool_name == "get_sales_history":
                     grounded_summary = _format_sales_history_summary(tool_result)
                     if grounded_summary is not None:
-                        return grounded_summary
+                        return outcome(grounded_summary)
                 if tool_name == "analyze_sales":
                     grounded_summary = _format_sales_analysis_summary(tool_result)
                     if grounded_summary is not None:
-                        return grounded_summary
-                    return (
+                        return outcome(grounded_summary)
+                    return outcome(
                         "I couldn't provide a grounded sales analysis summary because "
                         "the tool result was missing required or valid summary fields."
                     )
                 if tool_name == "detect_anomalies":
                     grounded_summary = _format_anomaly_summary(tool_result)
                     if grounded_summary is not None:
-                        return grounded_summary
-                    return (
+                        return outcome(grounded_summary)
+                    return outcome(
                         "I couldn't provide a grounded anomaly summary because the tool "
                         "result was missing required or valid anomaly fields."
                     )
-            return content.strip()
+            if not isinstance(content, str) or not content.strip():
+                return outcome("I couldn't process the response from Ollama: the answer was empty.")
+            return outcome(content.strip())
 
         if tool_rounds >= max_tool_rounds:
-            return (
+            return outcome(
                 "I couldn't complete the request because Ollama exceeded the maximum "
                 f"of {max_tool_rounds} tool-calling rounds."
             )
@@ -548,14 +560,34 @@ def run_agent(
         tool_rounds += 1
         messages.append(message)
         for tool_call in tool_calls:
-            tool_name, tool_result, error = _execute_tool(tool_call)
+            tool_name, arguments, tool_result, error = _execute_tool(tool_call)
             messages.append(_message_for_tool(tool_name, tool_result))
+            tool_results.append({
+                "tool_name": tool_name,
+                "arguments": arguments,
+                "result": tool_result,
+                "success": error is None,
+            })
             if error:
                 tool_errors.append(error)
             else:
                 successful_tool_results.append((tool_name, tool_result))
 
 
+def run_agent(
+    question: str,
+    *,
+    model: str = MODEL,
+    host: str | None = None,
+    max_tool_rounds: int = MAX_TOOL_ROUNDS,
+) -> str:
+    """Backward-compatible string-only interface to the shared agent flow."""
+    return run_agent_with_results(
+        question, model=model, host=host, max_tool_rounds=max_tool_rounds
+    )["answer"]
+
+
 __all__ = [
-    "MODEL", "MAX_TOOL_ROUNDS", "OLLAMA_NUM_CTX", "TOOL_FUNCTIONS", "run_agent", "ollama_chat"
+    "MODEL", "MAX_TOOL_ROUNDS", "OLLAMA_NUM_CTX", "TOOL_FUNCTIONS",
+    "run_agent", "run_agent_with_results", "ollama_chat"
 ]
